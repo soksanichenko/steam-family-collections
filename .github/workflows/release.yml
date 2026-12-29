@@ -1,0 +1,107 @@
+---
+name: Release
+
+# Every push to main that changes the plugin or its dependencies is tested, built and
+# published as a GitHub release. The version in millennium.toml is released as it is if
+# it has no tag yet, so set it by hand for a minor or major release. Otherwise the patch
+# number goes up by one.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "millennium.toml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    # workflow_dispatch can be started from any branch
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Set the version and write release notes
+        id: version
+        run: |
+          .github/scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
+          version=$(.github/scripts/next-version.sh)
+          sed -i "s/^version = .*/version = \"$version\"/" millennium.toml
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Build
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm build
+
+      # Created through the API, so GitHub signs the commit. Commits made with
+      # GITHUB_TOKEN start no workflows, so this can't trigger another release. Fails,
+      # before anything is published, if main moved on since this run started
+      # (expectedHeadOid).
+      - name: Commit the version
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git diff --quiet -- millennium.toml; then
+            echo "oid=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          oid=$(jq -n \
+            --arg repo "$GITHUB_REPOSITORY" \
+            --arg branch "$GITHUB_REF_NAME" \
+            --arg oid "$GITHUB_SHA" \
+            --arg headline "chore(release): $VERSION" \
+            --arg manifest "$(base64 -w0 millennium.toml)" \
+            '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $oid,
+                message: { headline: $headline },
+                fileChanges: { additions: [{ path: "millennium.toml", contents: $manifest }] }
+              } }
+            }' \
+            | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid')
+          test -n "$oid"
+          echo "oid=$oid" >> "$GITHUB_OUTPUT"
+
+      # If this step fails, run the workflow by hand: the version has no tag yet, so it
+      # is released without another bump.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TARGET: ${{ steps.commit.outputs.oid }}
+        run: |
+          gh release create "v$VERSION" .millennium/family-collections.star \
+            --title "v$VERSION" \
+            --target "$TARGET" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+...
