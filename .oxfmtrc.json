@@ -1,0 +1,4 @@
+{
+  "sortImports": { "newlinesBetween": false },
+  "ignorePatterns": ["docs/"]
+}

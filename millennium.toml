@@ -1,0 +1,12 @@
+[plugin]
+id = "family-collections"
+name = "Family Collections"
+version = "0.1.0"
+author = "soksanichenko"
+description = "Keeps library collections in step with your Steam Family library."
+
+[frontend]
+entry = "frontend/index.tsx"
+
+[compiler]
+output_path = "auto"
