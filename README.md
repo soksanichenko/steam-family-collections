@@ -25,18 +25,10 @@ Steam can filter your library by "shared", but it can't tell you who a game come
 
 ## Installation
 
-There is no packaged release yet, so build the plugin first. You need [Node.js](https://nodejs.org/) 24.
-
-```sh
-git clone https://github.com/soksanichenko/steam-family-collections.git
-cd steam-family-collections
-corepack pnpm install
-corepack pnpm build
-```
-
-1. Copy `.millennium/family-collections.star` to the `millennium/plugins` folder inside your Steam folder.
-2. Enable **Family Collections** in Millennium's settings. If it isn't listed, restart Steam first.
-3. Restart Steam. The collections appear a few seconds after the library has loaded.
+1. Download `family-collections.star` from the [latest release](https://github.com/soksanichenko/steam-family-collections/releases/latest).
+2. Copy it to the `millennium/plugins` folder inside your Steam folder.
+3. Enable **Family Collections** in Millennium's settings. If it isn't listed, restart Steam first.
+4. Restart Steam. The collections appear a few seconds after the library has loaded.
 
 To update, replace the file and restart Steam.
 
@@ -78,13 +70,20 @@ A Steam update can change the client functions the plugin relies on. If collecti
 
 ## Development
 
+You need [Node.js](https://nodejs.org/) 24.
+
 ```sh
+corepack pnpm install
 corepack pnpm test    # unit tests
 corepack pnpm check   # types, lint and formatting
 corepack pnpm build   # .millennium/family-collections.star
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the plugin works and what it relies on in Steam.
+
+### Releases
+
+Every push to `main` that changes the plugin or its dependencies is released automatically. The patch number goes up by one, unless `version` in `millennium.toml` was set to a version without a release. Release notes come from the subjects of `feat`, `fix` and `perf` commits.
 
 ## License
 
